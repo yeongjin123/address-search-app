@@ -1,0 +1,78 @@
+<script>
+    // 발급받으신 인증키
+    const API_KEY = '40db3de7aac7500f4b03e0fe89d3a42607cefddbad1178c8de1ae5a00cd1ecb9';
+    
+    async function searchAddress() {
+        const searchSe = document.getElementById('searchSe').value;
+        const srchwrd = document.getElementById('srchwrd').value.trim();
+        const resultList = document.getElementById('resultList');
+        const loading = document.getElementById('loading');
+        
+        if (!srchwrd) {
+            alert('검색어를 입력해주세요.');
+            return;
+        }
+
+        // 초기화 및 로딩 표시
+        resultList.innerHTML = '';
+        loading.style.display = 'block';
+
+        // 1. 원래 요청해야 할 공공데이터 OpenAPI URL
+        const apiUrl = `https://openapi.epost.go.kr/postal/retrieveNewAdressAreaCdService/retrieveNewAdressAreaCdService/getNewAddressListAreaCd?ServiceKey=${API_KEY}&searchSe=${searchSe}&srchwrd=${encodeURIComponent(srchwrd)}&countPerPage=20&currentPage=1`;
+
+        // 2. CORS 문제를 피하기 위해 allOrigins 무료 프록시 서버를 거치도록 URL 변경
+        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(apiUrl)}`;
+
+        try {
+            // 프록시 서버로 요청
+            const response = await fetch(proxyUrl);
+            const data = await response.json();
+            
+            // 프록시가 받아온 실제 공공데이터(XML 텍스트)는 data.contents 안에 들어있습니다.
+            const text = data.contents; 
+            
+            // 공공데이터 XML 파싱
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(text, "text/xml");
+            
+            // 에러 메시지 확인
+            const errMsg = xmlDoc.getElementsByTagName('errMsg')[0]?.textContent;
+            if (errMsg && errMsg !== '정상') {
+                resultList.innerHTML = `<li class="error">API 응답 오류: ${errMsg}</li>`;
+                return;
+            }
+
+            const addressNodes = xmlDoc.getElementsByTagName('newAddressListAreaCd');
+            
+            if (addressNodes.length === 0) {
+                resultList.innerHTML = '<li class="error">검색 결과가 없습니다.<br>검색어를 확인해주세요.</li>';
+                return;
+            }
+
+            // 검색 결과 화면에 그리기
+            for (let i = 0; i < addressNodes.length; i++) {
+                const zipNo = addressNodes[i].getElementsByTagName('zipNo')[0]?.textContent || '-';
+                const lrnAdres = addressNodes[i].getElementsByTagName('lrnAdres')[0]?.textContent || '-';
+                const lnbrAdres = addressNodes[i].getElementsByTagName('lnbrAdres')[0]?.textContent || '-';
+
+                const li = document.createElement('li');
+                li.className = 'result-item';
+                li.innerHTML = `
+                    <span class="zip-code">${zipNo}</span>
+                    <div class="address-row"><span class="address-label">도로명</span> ${lrnAdres}</div>
+                    <div class="address-row"><span class="address-label">지번</span> ${lnbrAdres}</div>
+                `;
+                resultList.appendChild(li);
+            }
+        } catch (error) {
+            console.error('Fetch Error:', error);
+            resultList.innerHTML = `
+                <li class="error">
+                    네트워크 오류가 발생했습니다.<br>
+                    CORS 프록시 서버 응답이 지연되거나 API 설정 문제일 수 있습니다.
+                </li>`;
+        } finally {
+            loading.style.display = 'none';
+        }
+    }
+</script>
